@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="TrustRoute — a native Android VPN/proxy client for the TrustTunnel protocol with GeoIP/GeoSite split tunneling.">
+  <title>TrustRoute — TrustTunnel VPN Client</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #000000;
+      --fg: #00ffff;
+      --accent: #00ffff;
+      --accent2: #3b82f6;
+      --muted: #8fb6d9;
+      --border: #1a1a2e;
+      --card: rgba(10, 16, 28, 0.88);
+      --accent-glow: rgba(0, 255, 255, 0.35);
+      --logo-size: 140px;
+      --btn-size: 60px;
+    }
+    html, body { height: 100%; overflow: hidden; background: var(--bg); color: #e8faff; font-family: 'Inter', sans-serif; position: relative; }
+    #bgCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; pointer-events: none; }
+    .grid-overlay { position: fixed; inset: 0; background-image: linear-gradient(rgba(0,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,255,0.03) 1px, transparent 1px); background-size: 60px 60px; pointer-events: none; z-index: 1; }
+    .app { display: flex; flex-direction: column; height: 100vh; position: relative; z-index: 10; opacity: 0; transform: translateY(14px) scale(0.985); filter: blur(8px); }
+    body.site-loaded .app { animation: siteReveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes siteReveal { to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
+
+    .hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 24px; }
+    .eyebrow { color: rgba(0,255,255,0.78); font-size: 0.8rem; letter-spacing: 4px; text-transform: uppercase; margin-bottom: 1rem; text-align: center; }
+    .glow-title { font-family: 'Playfair Display', serif; font-size: clamp(2.8rem, 7vw, 5.2rem); font-weight: 700; letter-spacing: 10px; color: #fff; text-align: center; margin: 0 0 0.9rem 0; text-transform: uppercase; text-shadow: 0 0 10px var(--accent), 0 0 30px var(--accent), 0 0 60px rgba(0,255,255,0.35); animation: titleGlow 3s ease-in-out infinite alternate; z-index: 20; min-height: 1.2em; }
+    .glow-title .typing-caret { display: inline-block; width: 0.08em; height: 0.9em; margin-left: 0.12em; vertical-align: -0.08em; background: var(--accent); box-shadow: 0 0 10px rgba(0,255,255,0.8); animation: caretBlink 0.8s steps(1) infinite; }
+    @keyframes caretBlink { 0%,49%{opacity:1} 50%,100%{opacity:0} }
+    @keyframes titleGlow { 0% { text-shadow: 0 0 10px var(--accent), 0 0 30px rgba(0,255,255,0.55), 0 0 60px rgba(0,255,255,0.2); } 100% { text-shadow: 0 0 16px var(--accent2), 0 0 45px rgba(59,130,246,0.55), 0 0 90px rgba(59,130,246,0.2); } }
+    .hero-sub { max-width: 760px; text-align: center; color: #b9d7ea; line-height: 1.8; font-size: 1rem; margin: 0 auto 2rem auto; padding: 0 10px; }
+    .hero-sub strong { color: #eaffff; font-weight: 600; }
+    .hero-actions { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-bottom: 2.2rem; z-index: 20; }
+    .cta { display: inline-flex; align-items: center; justify-content: center; padding: 0.95rem 1.35rem; border-radius: 10px; border: 1px solid rgba(0,255,255,0.45); background: rgba(0,255,255,0.08); color: #eaffff; text-decoration: none; font-size: 0.82rem; letter-spacing: 1.6px; text-transform: uppercase; transition: all 0.25s ease; min-width: 180px; }
+    .cta:hover { background: rgba(0,255,255,0.16); box-shadow: 0 0 24px rgba(0,255,255,0.18); transform: translateY(-2px); }
+    .cta.secondary { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.03); color: #d7e7f2; }
+    .cta.secondary:hover { border-color: rgba(0,255,255,0.35); }
+
+    /* Logo + side buttons */
+    .logo-group { position: relative; width: var(--logo-size); height: var(--logo-size); z-index: 20; flex-shrink: 0; margin-top: 0.25rem; }
+    .logo { width: var(--logo-size); height: var(--logo-size); cursor: pointer; position: relative; z-index: 25; transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); display: flex; align-items: center; justify-content: center; background: transparent; border: none; padding: 0; }
+    .logo-img { width: 100%; height: 100%; border-radius: 50%; border: 3px solid var(--accent); box-shadow: 0 0 20px rgba(0,255,255,0.4); display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); background: radial-gradient(circle at 30% 30%, rgba(0,255,255,0.18), rgba(0,0,0,0.95) 70%); }
+    .logo-image { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; filter: drop-shadow(0 0 10px rgba(0,255,255,0.4)); transition: filter 0.3s ease, transform 0.3s ease; }
+    .logo:hover .logo-image { filter: drop-shadow(0 0 20px rgba(0,255,255,0.6)); transform: scale(1.05); }
+    .logo:hover .logo-img { border-color: var(--accent2); box-shadow: 0 0 30px rgba(0,255,255,0.5), 0 0 80px rgba(59,130,246,0.3); transform: scale(1.08); }
+    .logo:active .logo-img { transform: scale(0.94); }
+    .click-glow { position: absolute; inset: -25px; border-radius: 50%; background: radial-gradient(circle, var(--accent) 0%, transparent 70%); opacity: 0; pointer-events: none; transition: opacity 0.4s ease, transform 0.4s ease; transform: scale(0.6); z-index: -1; }
+    .logo:hover .click-glow { opacity: 0.45; transform: scale(1.1); }
+    .logo-hint { margin-top: 18px; font-size: 0.72rem; letter-spacing: 2px; text-transform: uppercase; color: rgba(170, 210, 230, 0.55); }
+    .side-buttons { position: absolute; top: 50%; display: flex; align-items: center; gap: 18px; transform: translateY(-50%); z-index: 22; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), visibility 0.35s ease; }
+    .side-buttons-left { right: calc(100% + 28px); justify-content: flex-end; transform: translate(16px, -50%); }
+    .side-buttons-right { left: calc(100% + 28px); justify-content: flex-start; transform: translate(-16px, -50%); }
+    .logo-group.active .side-buttons { opacity: 1; visibility: visible; pointer-events: auto; }
+    .logo-group.active .side-buttons-left, .logo-group.active .side-buttons-right { transform: translate(0, -50%); }
+    .side-btn { min-width: 118px; height: 48px; border-radius: 999px; border: 2px solid var(--accent); background: rgba(0,0,0,0.72); backdrop-filter: blur(6px); color: #dffcff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0 22px; font-size: 0.92rem; font-weight: 600; font-family: 'Inter', sans-serif; letter-spacing: 0.4px; text-decoration: none; transition: all 0.3s ease; white-space: nowrap; flex-shrink: 0; }
+    .side-btn:hover, .side-btn:focus-visible { border-color: var(--accent2); background: rgba(0,30,60,0.92); color: #fff; box-shadow: 0 0 25px rgba(0,255,255,0.28), 0 0 40px rgba(59,130,246,0.15); transform: translateY(-2px) scale(1.02); outline: none; }
+    .side-btn.home { color: #67f3ff; }
+    .side-btn.projects { color: #7fb3ff; }
+    .side-btn.links { color: #9ef0c0; }
+    .side-btn.close-btn { color: #ff9f9f; border-color: rgba(255,140,140,0.75); }
+
+    /* Loading overlay */
+    .loading-overlay { position: fixed; inset: 0; background: #000; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0.4s ease; }
+    .loading-overlay.active { opacity: 1; visibility: visible; }
+    .loading-spinner { width: 60px; height: 60px; border: 3px solid rgba(0,255,255,0.2); border-top: 3px solid var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 1.5rem; box-shadow: 0 0 20px var(--accent-glow); }
+    @keyframes spin { 0%{transform:rotate(0deg)} 100%{transform:rotate(360deg)} }
+    .loading-text { color: var(--accent); font-family: 'Playfair Display', serif; font-size: 1.5rem; letter-spacing: 4px; text-transform: uppercase; text-shadow: 0 0 10px var(--accent-glow); animation: pulseText 2s ease-in-out infinite; }
+    @keyframes pulseText { 0%,100%{opacity:1} 50%{opacity:0.5} }
+    .loading-progress { width: 300px; max-width: calc(100vw - 48px); height: 4px; background: rgba(0,255,255,0.1); border-radius: 2px; margin-top: 1.5rem; overflow: hidden; }
+    .loading-progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); width: 0%; transition: width 0.3s ease; box-shadow: 0 0 15px var(--accent-glow); }
+    /* Overlay pages */
+    .home-content, .projects-content, .contact-page { position: fixed; inset: 0; background: #000; z-index: 999; opacity: 0; visibility: hidden; transition: opacity 0.5s ease, visibility 0.5s ease; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 3rem 2rem; overflow-y: auto; }
+    .home-content > *, .projects-content > *, .contact-page > * { flex-shrink: 0; }
+    .home-content > h2, .projects-content > h2, .contact-page > .contact-hud { margin-top: auto; }
+    .home-content > .home-close, .projects-content > .projects-close, .contact-page > .contact-close { margin-bottom: auto; }
+    .home-content.visible, .projects-content.visible, .contact-page.visible { opacity: 1; visibility: visible; }
+    .home-content h2, .projects-content h2 { font-family: 'Playfair Display', serif; font-size: clamp(2rem, 5vw, 3rem); margin-bottom: 1rem; color: #fff; text-shadow: 0 0 20px var(--accent-glow); text-align: center; }
+    .home-content h2 span, .projects-content h2 span { color: var(--accent); }
+    .section-lead { color: var(--muted); font-size: 1.02rem; line-height: 1.85; max-width: 760px; text-align: center; margin-bottom: 2rem; }
+        /* Overview / carousel */
+    .home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; width: min(980px, 100%); margin-top: 0.5rem; }
+    .carousel { width: min(1120px, 100%); margin-top: 0.5rem; position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 14px; align-items: center; }
+    .carousel-viewport { overflow: hidden; border-radius: 16px; width: 100%; }
+    .carousel-track { display: flex; gap: 20px; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; align-items: stretch; }
+    .carousel-slide { flex: 0 0 calc((100% - 20px) / 2); min-width: 0; margin: 0; }
+    .carousel-btn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(0,255,255,0.45); background: rgba(0,0,0,0.55); color: var(--accent); font-size: 2rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.25s ease; z-index: 2; backdrop-filter: blur(6px); }
+    .carousel-btn:hover { background: rgba(0,255,255,0.12); box-shadow: 0 0 20px rgba(0,255,255,0.18); transform: scale(1.05); }
+    .carousel-btn:disabled { opacity: 0.35; cursor: default; box-shadow: none; transform: none; }
+    .carousel-dots { grid-column: 1 / -1; display: flex; justify-content: center; gap: 10px; margin-top: 6px; }
+    .carousel-dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(0,255,255,0.5); background: transparent; padding: 0; cursor: pointer; transition: all 0.25s ease; }
+    .carousel-dot.active { background: var(--accent); box-shadow: 0 0 10px rgba(0,255,255,0.6); transform: scale(1.15); }
+    .carousel .home-card:hover { transform: translateY(-3px); }
+    .home-card { background: var(--card); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--border); transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease; }
+    .home-card:hover { transform: translateY(-5px); box-shadow: 0 15px 50px rgba(0,0,0,0.4); border-color: rgba(0,255,255,0.25); }
+    .card-media { width: 100%; aspect-ratio: 9 / 19.5; max-height: 420px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(0,255,255,0.18); background: radial-gradient(circle at top, rgba(0,255,255,0.10), rgba(255,255,255,0.02) 55%, rgba(0,0,0,0.35)); margin-bottom: 1rem; position: relative; display: flex; align-items: center; justify-content: center; padding: 8px; }
+    .card-media img { width: 100%; height: 100%; object-fit: contain; object-position: center; display: block; filter: saturate(0.95) contrast(1.03); transition: transform 0.35s ease, filter 0.35s ease; }
+    .home-card:hover .card-media img, .project-card:hover .card-media img { transform: scale(1.01); filter: saturate(1) contrast(1.06); }
+    .card-media-empty { display: flex; align-items: center; justify-content: center; min-height: 100%; color: rgba(220,255,255,0.52); font-size: 0.72rem; letter-spacing: 1.5px; text-transform: uppercase; border: 1px dashed rgba(0,255,255,0.14); background: linear-gradient(135deg, rgba(0,255,255,0.06), transparent 60%), rgba(255,255,255,0.015); padding: 16px; text-align: center; }
+    .home-card h3 { font-size: 1.15rem; margin-bottom: 0.7rem; color: var(--accent); }
+    .home-card p { font-size: 0.94rem; margin-bottom: 0; text-align: left; color: #b7cfdf; line-height: 1.7; }
+    .card-actions { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+    .card-action-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.6rem 0.9rem; border-radius: 8px; border: 1px solid rgba(0,255,255,0.35); background: rgba(0,255,255,0.06); color: #dfffff; text-decoration: none; font-size: 0.76rem; letter-spacing: 1px; text-transform: uppercase; transition: all 0.25s ease; cursor: pointer; }
+    .card-action-btn:hover { background: rgba(0,255,255,0.16); box-shadow: 0 0 16px rgba(0,255,255,0.15); transform: translateY(-1px); }
+    .card-action-btn.secondary { border-color: rgba(255,255,255,0.16); background: rgba(255,255,255,0.03); color: #d7e7f2; }
+
+    /* Projects */
+    .projects-grid { width: min(980px, 100%); }
+    .carousel-track.projects-grid { width: auto; }
+    .project-card { position: relative; overflow: hidden; cursor: pointer; text-align: left; font: inherit; color: inherit; appearance: none; transform: translateY(16px) scale(0.98); opacity: 0; background: linear-gradient(180deg, rgba(0,255,255,0.05), rgba(0,0,0,0)), var(--card); }
+    .projects-content.visible .project-card { animation: projectCardIn 0.6s ease forwards; }
+    .project-card::before { content: ''; position: absolute; inset: -1px; background: linear-gradient(120deg, transparent 20%, rgba(0,255,255,0.18), transparent 60%); transform: translateX(-120%); transition: transform 0.7s ease; pointer-events: none; }
+    .project-card:hover::before { transform: translateX(120%); }
+    .project-card:hover { transform: translateY(-8px) scale(1.01); box-shadow: 0 18px 55px rgba(0,0,0,0.45), 0 0 25px rgba(0,255,255,0.08); border-color: rgba(0,255,255,0.35); }
+    .project-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .projects-content.visible .project-card:nth-child(1) { animation-delay: 0.08s; }
+    .projects-content.visible .project-card:nth-child(2) { animation-delay: 0.16s; }
+    .projects-content.visible .project-card:nth-child(3) { animation-delay: 0.24s; }
+    .projects-content.visible .project-card:nth-child(4) { animation-delay: 0.32s; }
+    .project-card:active { transform: translateY(-2px) scale(0.99); }
+    .project-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 0.5rem; }
+    .project-index { font-size: 0.75rem; letter-spacing: 2px; color: rgba(0,255,255,0.7); margin-bottom: 0.5rem; display: block; }
+    .project-open { font-size: 0.7rem; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; border: 1px solid rgba(255,255,255,0.08); padding: 0.3rem 0.55rem; border-radius: 999px; background: rgba(255,255,255,0.02); white-space: nowrap; }
+    @keyframes projectCardIn { to { opacity: 1; transform: translateY(0) scale(1); } }
+    .project-status { display: inline-block; margin-top: 1rem; padding: 0.25rem 0.7rem; border-radius: 999px; border: 1px solid rgba(0,255,255,0.25); color: var(--accent); font-size: 0.72rem; letter-spacing: 1px; text-transform: uppercase; background: rgba(0,255,255,0.06); }
+
+    /* Modal */
+    .project-modal { position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center; padding: 1.25rem; background: rgba(0,0,0,0.72); backdrop-filter: blur(8px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.35s ease, visibility 0.35s ease; }
+    .project-modal.visible { opacity: 1; visibility: visible; pointer-events: auto; }
+    .project-modal-panel { width: min(860px, 100%); border: 1px solid rgba(0,255,255,0.2); border-radius: 14px; background: radial-gradient(circle at top right, rgba(0,255,255,0.12), transparent 35%), linear-gradient(180deg, rgba(15,20,32,0.98), rgba(8,10,16,0.98)); box-shadow: 0 20px 80px rgba(0,0,0,0.6), 0 0 35px rgba(0,255,255,0.08); padding: 1.5rem; position: relative; transform: translateY(18px) scale(0.96); opacity: 0; transition: transform 0.35s ease, opacity 0.35s ease; overflow: hidden; max-height: calc(100vh - 2rem); overflow-y: auto; }
+    .project-modal.visible .project-modal-panel { transform: translateY(0) scale(1); opacity: 1; }
+    .project-modal-panel::before { content: ''; position: absolute; top: 0; left: -30%; width: 30%; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: scanSweep 2.8s linear infinite; }
+    @keyframes scanSweep { from { left: -30%; } to { left: 100%; } }
+    .project-modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.35); color: #fff; cursor: pointer; font-size: 1rem; line-height: 1; z-index: 2; }
+    .project-modal-close:hover { border-color: var(--accent); box-shadow: 0 0 14px rgba(0,255,255,0.2); }
+    .project-modal-kicker { color: rgba(0,255,255,0.75); font-size: 0.78rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 0.6rem; display: block; }
+    .project-modal h3 { font-family: 'Playfair Display', serif; font-size: clamp(1.8rem, 4vw, 2.8rem); margin: 0 0 0.7rem 0; color: #fff; text-shadow: 0 0 18px rgba(0,255,255,0.15); padding-right: 28px; }
+    .project-modal-desc { color: #b9cfde; line-height: 1.8; margin-bottom: 1.25rem; max-width: 72ch; }
+    .project-modal-media { margin: 0 0 1rem 0; border-radius: 12px; overflow: hidden; border: 1px solid rgba(0,255,255,0.16); background: rgba(255,255,255,0.02); display: none; }
+    .project-modal-media.visible { display: block; }
+    .project-modal-media img { width: 100%; max-height: min(70vh, 720px); object-fit: contain; object-position: center; display: block; background: rgba(0,0,0,0.25); }
+    .project-modal-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1rem; }
+    .project-modal-block { border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 1rem; background: rgba(255,255,255,0.02); }
+    .project-modal-block h4 { margin: 0 0 0.75rem 0; color: var(--accent); font-size: 0.88rem; letter-spacing: 1px; text-transform: uppercase; }
+    .project-modal-actions { margin-top: 1rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .project-modal-action { display: inline-flex; align-items: center; justify-content: center; padding: 0.8rem 1rem; border-radius: 8px; border: 1px solid rgba(0,255,255,0.35); background: rgba(0,255,255,0.08); color: #dfffff; text-decoration: none; font-size: 0.8rem; letter-spacing: 1px; text-transform: uppercase; transition: all 0.25s ease; }
+    .project-modal-action:hover { background: rgba(0,255,255,0.16); box-shadow: 0 0 18px rgba(0,255,255,0.15); transform: translateY(-1px); }
+    .project-meta-list { list-style: none; display: grid; gap: 0.6rem; }
+    .project-meta-list li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed rgba(255,255,255,0.08); padding-bottom: 0.45rem; font-size: 0.92rem; }
+    .project-meta-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+    .project-meta-list span { color: var(--muted); }
+    .project-meta-list strong { color: #e8faff; font-weight: 500; text-align: right; }
+    .project-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .project-tag { padding: 0.35rem 0.65rem; border-radius: 999px; border: 1px solid rgba(0,255,255,0.18); background: rgba(0,255,255,0.06); color: #c9fbff; font-size: 0.76rem; letter-spacing: 0.5px; }
+
+    .home-close, .projects-close, .contact-close { margin-top: 2.5rem; padding: 1rem 2rem; background: transparent; border: 1px solid var(--accent); color: var(--accent); border-radius: 5px; cursor: pointer; font-family: 'Inter', sans-serif; font-size: 0.9rem; letter-spacing: 2px; text-transform: uppercase; transition: all 0.3s ease; }
+    .home-close:hover, .projects-close:hover, .contact-close:hover { background: var(--accent); color: #000; box-shadow: 0 0 20px var(--accent-glow); }
+
+    /* Contact / links HUD */
+    .contact-hud { position: relative; max-width: 760px; width: 100%; border: 1px solid var(--accent); box-shadow: 0 0 30px rgba(0,255,255,0.15); background: rgba(10, 10, 15, 0.92); backdrop-filter: blur(10px); border-radius: 6px; padding: 2.2rem 1.5rem 1.5rem; }
+    .hud-corner { position: absolute; width: 18px; height: 18px; border-color: var(--accent); border-style: solid; filter: drop-shadow(0 0 6px rgba(0,255,255,0.6)); }
+    .hud-corner.tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; }
+    .hud-corner.tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; }
+    .hud-corner.bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; }
+    .hud-corner.br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; }
+    .contact-kicker { color: rgba(0,255,255,0.72); font-size: 0.78rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 0.8rem; text-align: center; }
+    .contact-title { font-family: 'Playfair Display', serif; font-size: clamp(2rem, 5vw, 3.2rem); color: #fff; text-align: center; margin-bottom: 0.8rem; }
+    .contact-title span { color: var(--accent); }
+    .contact-desc { color: #b8cfde; line-height: 1.8; text-align: center; max-width: 620px; margin: 0 auto 1.8rem auto; }
+    .contact-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+    .contact-link-card { display: block; padding: 1.1rem 1rem; border-radius: 10px; border: 1px solid rgba(0,255,255,0.18); background: rgba(255,255,255,0.02); text-decoration: none; transition: all 0.25s ease; }
+    .contact-link-card:hover { transform: translateY(-3px); border-color: rgba(0,255,255,0.45); background: rgba(0,255,255,0.06); box-shadow: 0 0 24px rgba(0,255,255,0.08); }
+    .contact-link-label { display: block; color: #fff; font-size: 1rem; margin-bottom: 0.35rem; }
+    .contact-link-meta { display: block; color: var(--muted); font-size: 0.84rem; line-height: 1.6; word-break: break-word; }
+
+    .footer-note { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; font-size: 0.72rem; color: rgba(170, 205, 225, 0.42); letter-spacing: 1px; padding: 0 16px; z-index: 20; }
+
+    @media (max-width: 900px) {
+      :root { --logo-size: 124px; --btn-size: 54px; }
+      .side-btn:hover { width: 146px; }
+    }
+    @media (max-width: 720px) {
+      .project-modal-grid { grid-template-columns: 1fr; }
+      .project-modal { padding: 0.75rem; }
+      .project-modal-panel { padding: 1rem; padding-top: 2.8rem; }
+    }
+    @media (max-width: 980px) {
+      .carousel { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 10px; }
+      .carousel-slide { flex-basis: 100%; }
+    }
+    @media (max-width: 640px) {
+      html, body { overflow: auto; }
+      .app { min-height: 100vh; height: auto; }
+      .hero { min-height: 100vh; padding: 28px 18px 60px; justify-content: flex-start; padding-top: 10vh; }
+      .glow-title { letter-spacing: 6px; }
+      .hero-sub { font-size: 0.95rem; line-height: 1.75; margin-bottom: 1.6rem; }
+      .logo-group { width: min(320px, calc(100vw - 36px)); height: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      .logo { width: 124px; height: 124px; }
+      .side-buttons { position: static; transform: none !important; opacity: 0; visibility: hidden; pointer-events: none; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; max-height: 0; overflow: hidden; margin-top: 0; transition: opacity 0.25s ease, max-height 0.35s ease, margin-top 0.25s ease, visibility 0.25s ease; }
+      .side-buttons-left, .side-buttons-right { right: auto; left: auto; justify-content: center; transform: none; }
+      .logo-group.active .side-buttons { opacity: 1; visibility: visible; pointer-events: auto; max-height: 260px; margin-top: 4px; }
+      .side-btn, .side-btn:hover, .side-btn:focus-visible { min-width: 130px; height: 48px; padding: 0 16px; }
+      .logo-hint { display: block; margin-top: 10px; }
+      .footer-note { position: static; margin-top: 24px; }
+      .home-content, .projects-content, .contact-page { padding: 2rem 1rem; }
+      .carousel { grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 8px; }
+      .carousel-btn { width: 40px; height: 40px; font-size: 1.7rem; }
+      .carousel-track { gap: 14px; }
+      .carousel-slide { flex-basis: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+      .app { opacity: 1; transform: none; filter: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <div class="grid-overlay"></div>
+
+  <div class="app">
+    <main class="hero">
+      <p class="eyebrow">MOROZ team / Android VPN Client</p>
+      <h1 class="glow-title" aria-label="TrustRoute">TrustRoute</h1>
+      <p class="hero-sub">
+        A native Android client for the <strong>TrustTunnel</strong> protocol with a full-featured
+        <strong>GeoIP / GeoSite</strong> routing engine. Use it as a system-wide VPN or a local
+        SOCKS5 / HTTP proxy with split tunneling, leak protection, and fast rule-based routing.
+      </p>
+
+      <div class="hero-actions">
+        <a class="cta" href="https://github.com/MOROZteam/TrustRoute/releases/latest/download/app-release.apk">Download APK</a>
+        <a class="cta secondary" href="https://github.com/MOROZteam/TrustRoute" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+      </div>
+
+      <div class="logo-group" id="logoGroup">
+        <div class="side-buttons side-buttons-left">
+          <button class="side-btn home side-btn-home" id="homeBtn" type="button" aria-label="Open overview">Overview</button>
+          <button class="side-btn projects side-btn-projects" id="projectsBtn" type="button" aria-label="Open features">Features</button>
+        </div>
+
+        <button class="logo" id="logo" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="logoGroup">
+          <span class="click-glow"></span>
+          <span class="logo-img">
+            <img class="logo-image" src="logo.png" alt="TrustRoute logo">
+          </span>
+        </button>
+
+        <div class="side-buttons side-buttons-right">
+          <button class="side-btn links side-btn-contact" id="linksBtn" type="button" aria-label="Open links">Links</button>
+          <button class="side-btn close-btn" id="closeBtn" type="button" aria-label="Close navigation">Close</button>
+        </div>
+      </div>
+      <p class="logo-hint">Click the logo to explore</p>
+      <p class="footer-note">TrustRoute is an independent client project. TrustTunnel is developed by AdGuard.</p>
+    </main>
+  </div>
+  <!-- Loading overlay -->
+  <div class="loading-overlay" id="loadingOverlay" aria-hidden="true">
+    <div class="loading-spinner"></div>
+    <div class="loading-text" id="loadingText">Loading</div>
+    <div class="loading-progress"><div class="loading-progress-bar" id="loadingProgress"></div></div>
+  </div>
+
+  <!-- Overview page -->
+  <section class="home-content" id="homeContent" aria-hidden="true">
+    <h2>What is <span>TrustRoute</span>?</h2>
+    <p class="section-lead">
+      TrustRoute combines the encrypted TrustTunnel transport (HTTP/2 <code>h2</code> and HTTP/1.1
+      <code>CONNECT</code> with <code>_udp2</code> UDP multiplexing) with a pure-Kotlin routing engine
+      that understands Xray/V2Ray GeoIP and GeoSite <code>.dat</code> databases.
+      The result is a practical Android client for split tunneling: route only what you need through the tunnel,
+      keep local traffic direct, and block unwanted categories.
+    </p>
+
+    <div class="carousel" data-carousel>
+      <button class="carousel-btn prev" type="button" aria-label="Previous slide" data-carousel-prev>&#8249;</button>
+      <div class="carousel-viewport" data-carousel-viewport>
+        <div class="carousel-track">
+          <article class="home-card carousel-slide">
+            <div class="card-media">
+              <img src="assets/screenshot_1_78e5ef68.png" alt="TrustRoute VPN mode screenshot" loading="lazy">
+            </div>
+            <h3>System-wide VPN</h3>
+            <p>Run TrustRoute as an Android <code>VpnService</code> with a user-space TCP stack, DNS interception, deferred TLS SNI sniffing, and UDP multiplexing for real-world apps.</p>
+          </article>
+          <article class="home-card carousel-slide">
+            <div class="card-media">
+              <img src="assets/screenshot_2_eef2593c.png" alt="TrustRoute local proxy mode screenshot" loading="lazy">
+            </div>
+            <h3>Local Proxy Mode</h3>
+            <p>Use SOCKS5 (default <code>10808</code>) and HTTP/HTTPS CONNECT (<code>10809</code>) without enabling VPN mode. Optional LAN access lets you share the proxy on local Wi-Fi.</p>
+          </article>
+          <article class="home-card carousel-slide">
+            <div class="card-media">
+              <img src="assets/screenshot_3_34edf924.png" alt="TrustRoute GeoIP and GeoSite assets screenshot" loading="lazy">
+            </div>
+            <h3>GeoIP / GeoSite Assets</h3>
+            <p>Import and manage <code>.dat</code> databases from built-in sources or your own URLs/files. Browse countries and categories, then turn them into routing rules in one tap.</p>
+          </article>
+          <article class="home-card carousel-slide">
+            <div class="card-media">
+              <img src="assets/screenshot_4_ecec669d.png" alt="TrustRoute routing rules screenshot" loading="lazy">
+            </div>
+            <h3>Rule-based Routing</h3>
+            <p>Create prioritized <code>PROXY</code>, <code>DIRECT</code>, and <code>BLOCK</code> rules by domain, GeoSite, GeoIP, protocol, and port range. Reorder rules and test them before applying.</p>
+          </article>
+        </div>
+      </div>
+      <button class="carousel-btn next" type="button" aria-label="Next slide" data-carousel-next>&#8250;</button>
+      <div class="carousel-dots" data-carousel-dots aria-label="Carousel pagination"></div>
+    </div><div class="card-actions" style="margin-top: 2rem; justify-content: center;">
+      <a class="card-action-btn" href="https://github.com/MOROZteam/TrustRoute/releases/latest/download/app-release.apk">Download Latest APK</a>
+      <a class="card-action-btn secondary" href="https://github.com/MOROZteam/TrustRoute" target="_blank" rel="noopener noreferrer">Source Code</a>
+    </div>
+
+    <button class="home-close" id="homeClose" type="button">Back to main</button>
+  </section>
+  <!-- Features / details page -->
+  <section class="projects-content" id="projectsContent" aria-hidden="true">
+    <h2>Core <span>Features</span></h2>
+    <p class="section-lead">
+      Built for everyday Android use: fast lookups, predictable routing, and tools that make split tunneling understandable.
+      Click a card for details.
+    </p>
+
+    <div class="carousel" data-carousel>
+      <button class="carousel-btn prev" type="button" aria-label="Previous slide" data-carousel-prev>&#8249;</button>
+      <div class="carousel-viewport" data-carousel-viewport>
+        <div class="carousel-track projects-grid">
+      <button class="home-card project-card carousel-slide" type="button"
+        data-title="TrustTunnel Transport"
+        data-description="TrustRoute is a native Android client for the TrustTunnel protocol. It supports HTTP/2 (h2) and HTTP/1.1 CONNECT with automatic ALPN negotiation, plus UDP multiplexing (_udp2) for DNS, WebRTC, and other UDP traffic. Profiles can be imported via tt:// deep links, clipboard, or offline QR scanning."
+        data-image="assets/screenshot_1_78e5ef68.png"
+        data-status="Core protocol"
+        data-scope="VPN / Proxy"
+        data-focus="Secure transport"
+        data-stack="Kotlin, OkHttp, custom h2/CONNECT/_udp2"
+        data-tags="TrustTunnel,HTTP/2,HTTP/1.1,_udp2,tt://,QR import"
+        data-buttons='[{"label":"Open TrustTunnel","url":"https://github.com/TrustTunnel/TrustTunnel"},{"label":"App Repository","url":"https://github.com/MOROZteam/TrustRoute"}]'>
+        <div class="card-media"><img src="assets/screenshot_1_78e5ef68.png" alt="VPN mode" loading="lazy"></div>
+        <span class="project-index">01 / TRANSPORT</span>
+        <div class="project-card-top"><h3>TrustTunnel Transport</h3><span class="project-open">Details</span></div>
+        <p>Modern encrypted transport with <code>h2</code>, <code>CONNECT</code>, and UDP multiplexing for real app traffic.</p>
+        <span class="project-status">Protocol</span>
+      </button>
+
+      <button class="home-card project-card carousel-slide" type="button"
+        data-title="GeoIP / GeoSite Routing Engine"
+        data-description="The routing engine is written in pure Kotlin and parses Xray/V2Ray .dat files without heavy native dependencies. It uses an IP radix tree for IPv4/IPv6 CIDR matching and a domain trie for exact domains, subdomains, and rule sets. Rules support PROXY, DIRECT, and BLOCK actions with protocol and port filters."
+        data-image="assets/screenshot_4_ecec669d.png"
+        data-status="Core engine"
+        data-scope="Split tunneling"
+        data-focus="Fast rule matching"
+        data-stack="Kotlin, Protobuf parser, Radix tree, Domain trie"
+        data-tags="GeoIP,GeoSite,.dat,CIDR,Domain rules,PROXY/DIRECT/BLOCK"
+        data-buttons='[{"label":"See README","url":"https://github.com/MOROZteam/TrustRoute#-geoip--geosite-routing-engine"},{"label":"Download APK","url":"https://github.com/MOROZteam/TrustRoute/releases/latest/download/app-release.apk"}]'>
+        <div class="card-media"><img src="assets/screenshot_4_ecec669d.png" alt="Routing rules" loading="lazy"></div>
+        <span class="project-index">02 / ROUTING</span>
+        <div class="project-card-top"><h3>GeoIP / GeoSite Routing</h3><span class="project-open">Details</span></div>
+        <p>Pure-Kotlin <code>.dat</code> parser with fast CIDR and domain matching for precise split tunneling.</p>
+        <span class="project-status">Engine</span>
+      </button>
+
+      <button class="home-card project-card carousel-slide" type="button"
+        data-title="Tools, Logs & Route Tester"
+        data-description="TrustRoute includes practical diagnostics: a Route Tester for domains/URLs/IPs with rule trace and DNS resolution, a live connection log with filters and one-tap rule creation, and a persistent notification showing separate proxy/direct speeds and totals."
+        data-image="assets/screenshot_3_34edf924.png"
+        data-status="Built-in"
+        data-scope="Diagnostics"
+        data-focus="Visibility and control"
+        data-stack="Jetpack Compose, Room, reactive runtime bus"
+        data-tags="Route tester,Live log,Speed stats,Rule trace,DNS"
+        data-buttons='[{"label":"Project Structure","url":"https://github.com/MOROZteam/TrustRoute#-project-structure"},{"label":"GitHub Repo","url":"https://github.com/MOROZteam/TrustRoute"}]'>
+        <div class="card-media"><img src="assets/screenshot_3_34edf924.png" alt="Geo assets and tools" loading="lazy"></div>
+        <span class="project-index">03 / TOOLS</span>
+        <div class="project-card-top"><h3>Tools & Monitoring</h3><span class="project-open">Details</span></div>
+        <p>Route tester, live logs, rule trace, and speed stats make routing behavior transparent and easy to debug.</p>
+        <span class="project-status">Diagnostics</span>
+      </button>
+
+      <button class="home-card project-card carousel-slide" type="button"
+        data-title="Privacy, Performance & UX"
+        data-description="The app is tuned for low overhead: an elastic relay thread pool, bounded timeouts, DNS caching and in-flight coalescing, and batched UI/stats updates. It supports English/Russian, light and dark themes, local Room persistence, and exports rules/configs for integration workflows."
+        data-image="assets/screenshot_2_eef2593c.png"
+        data-status="Production-minded"
+        data-scope="Android 7.0+"
+        data-focus="Battery, speed, usability"
+        data-stack="Kotlin 2.x, Jetpack Compose Material 3, Room"
+        data-tags="Low overhead,Leak protection,EN/RU,Dark theme,Export"
+        data-buttons='[{"label":"Performance Notes","url":"https://github.com/MOROZteam/TrustRoute#-architecture--performance"},{"label":"License (MIT)","url":"https://github.com/MOROZteam/TrustRoute/blob/main/LICENSE"}]'>
+        <div class="card-media"><img src="assets/screenshot_2_eef2593c.png" alt="Local proxy mode" loading="lazy"></div>
+        <span class="project-index">04 / EXPERIENCE</span>
+        <div class="project-card-top"><h3>Performance & UX</h3><span class="project-open">Details</span></div>
+        <p>Low background overhead, leak protection, local persistence, EN/RU UI, and export formats for advanced workflows.</p>
+        <span class="project-status">Polished</span>
+      </button>
+        </div>
+      </div>
+      <button class="carousel-btn next" type="button" aria-label="Next slide" data-carousel-next>&#8250;</button>
+      <div class="carousel-dots" data-carousel-dots aria-label="Carousel pagination"></div>
+    </div>
+
+    <button class="projects-close" id="projectsClose" type="button">Back to main</button>
+  </section>
+  <!-- Feature details modal -->
+  <div class="project-modal" id="projectModal" aria-hidden="true">
+    <div class="project-modal-panel" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+      <button class="project-modal-close" id="projectModalClose" type="button" aria-label="Close details">×</button>
+      <span class="project-modal-kicker" id="projectModalKicker">Feature Details</span>
+      <h3 id="projectModalTitle">Title</h3>
+      <p class="project-modal-desc" id="projectModalDesc"></p>
+      <div class="project-modal-media" id="projectModalMedia"><img id="projectModalImage" alt=""></div>
+      <div class="project-modal-grid">
+        <div class="project-modal-block">
+          <h4>Highlights</h4>
+          <div class="project-tags" id="projectModalTags"></div>
+          <div class="project-modal-actions" id="projectModalActions"></div>
+        </div>
+        <div class="project-modal-block">
+          <h4>At a glance</h4>
+          <ul class="project-meta-list">
+            <li><span>Status</span><strong id="projectModalStatus">-</strong></li>
+            <li><span>Scope</span><strong id="projectModalScope">-</strong></li>
+            <li><span>Focus</span><strong id="projectModalFocus">-</strong></li>
+            <li><span>Stack</span><strong id="projectModalStack">-</strong></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Links / contact page -->
+  <section class="contact-page" id="contactPage" aria-hidden="true">
+    <div class="contact-hud">
+      <span class="hud-corner tl"></span><span class="hud-corner tr"></span><span class="hud-corner bl"></span><span class="hud-corner br"></span>
+      <p class="contact-kicker">Project links</p>
+      <h2 class="contact-title">Get <span>TrustRoute</span></h2>
+      <p class="contact-desc">
+        Download the latest APK, explore the source code, or check the TrustTunnel protocol that powers the transport layer.
+      </p>
+      <div class="contact-links">
+        <a class="contact-link-card" href="https://github.com/MOROZteam/TrustRoute/releases/latest/download/app-release.apk">
+          <span class="contact-link-label">Download APK</span>
+          <span class="contact-link-meta">Latest release asset: <code>app-release.apk</code></span>
+        </a>
+        <a class="contact-link-card" href="https://github.com/MOROZteam/TrustRoute" target="_blank" rel="noopener noreferrer">
+          <span class="contact-link-label">GitHub Repository</span>
+          <span class="contact-link-meta">Source code, issues, releases, and documentation.</span>
+        </a>
+        <a class="contact-link-card" href="https://github.com/TrustTunnel/TrustTunnel" target="_blank" rel="noopener noreferrer">
+          <span class="contact-link-label">TrustTunnel Protocol</span>
+          <span class="contact-link-meta">The upstream protocol project by AdGuard.</span>
+        </a>
+        <a class="contact-link-card" href="https://github.com/MOROZteam/TrustRoute/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">
+          <span class="contact-link-label">MIT License</span>
+          <span class="contact-link-meta">Copyright (c) 2026 MOROZ team.</span>
+        </a>
+      </div>
+    </div>
+    <button class="contact-close" id="contactClose" type="button">Back to main</button>
+  </section>
+  <script>
+    /* ---------- Canvas particles background ---------- */
+    const canvas = document.getElementById('bgCanvas');
+    const ctx = canvas.getContext('2d');
+    let width, height, particles = [];
+    const particleCount = 55;
+    const connectionDistance = 150;
+
+    function resize() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    class Particle {
+      constructor() { this.reset(); }
+      reset() {
+        this.x = Math.random() * width;
+        this.y = Math.random() * height;
+        this.vx = (Math.random() - 0.5) * 0.35;
+        this.vy = (Math.random() - 0.5) * 0.35;
+        this.size = Math.random() * 2 + 1;
+      }
+      update() {
+        this.x += this.vx; this.y += this.vy;
+        if (this.x < 0) this.x = width;
+        if (this.x > width) this.x = 0;
+        if (this.y < 0) this.y = height;
+        if (this.y > height) this.y = 0;
+      }
+      draw() {
+        ctx.fillStyle = 'rgba(0, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function initParticles() { particles = []; for (let i = 0; i < particleCount; i++) particles.push(new Particle()); }
+    initParticles();
+
+    function animate() {
+      ctx.clearRect(0, 0, width, height);
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.update(); p.draw();
+        for (let j = i + 1; j < particles.length; j++) {
+          const p2 = particles[j];
+          const dx = p.x - p2.x, dy = p.y - p2.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < connectionDistance) {
+            const opacity = 1 - dist / connectionDistance;
+            ctx.strokeStyle = `rgba(0, 255, 255, ${opacity * 0.42})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+          }
+        }
+      }
+      requestAnimationFrame(animate);
+    }
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduceMotion) animate(); else { ctx.clearRect(0,0,width,height); particles.forEach(p => p.draw()); }
+
+    /* ---------- Menu logic ---------- */
+    const logoGroup = document.getElementById('logoGroup');
+    const logo = document.getElementById('logo');
+    const closeBtn = document.getElementById('closeBtn');
+    function openMenu() { logoGroup.classList.add('active'); logo.setAttribute('aria-expanded', 'true'); }
+    function closeMenu() { logoGroup.classList.remove('active'); logo.setAttribute('aria-expanded', 'false'); }
+    logo.addEventListener('click', (e) => { e.stopPropagation(); logoGroup.classList.contains('active') ? closeMenu() : openMenu(); });
+    closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); });
+    document.addEventListener('click', (e) => { if (logoGroup.classList.contains('active') && !logoGroup.contains(e.target)) closeMenu(); });
+
+    /* ---------- Overlay loading ---------- */
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const loadingProgress = document.getElementById('loadingProgress');
+    const loadingText = document.getElementById('loadingText');
+    const homeBtn = document.getElementById('homeBtn');
+    const projectsBtn = document.getElementById('projectsBtn');
+    const linksBtn = document.getElementById('linksBtn');
+    const homeContent = document.getElementById('homeContent');
+    const homeClose = document.getElementById('homeClose');
+    const projectsContent = document.getElementById('projectsContent');
+    const projectsClose = document.getElementById('projectsClose');
+    const contactPage = document.getElementById('contactPage');
+    const contactClose = document.getElementById('contactClose');
+    let isLoading = false;
+
+    function showPage(page) {
+      [homeContent, projectsContent, contactPage].forEach(p => { p.classList.remove('visible'); p.setAttribute('aria-hidden', 'true'); });
+      page.classList.add('visible');
+      page.setAttribute('aria-hidden', 'false');
+    }
+    function hidePage(page) { page.classList.remove('visible'); page.setAttribute('aria-hidden', 'true'); }
+
+    function startLoading(target, label) {
+      if (isLoading) return;
+      isLoading = true;
+      loadingText.textContent = label;
+      loadingOverlay.classList.add('active');
+      loadingOverlay.setAttribute('aria-hidden', 'false');
+      let progress = 0;
+      const interval = setInterval(() => {
+        progress += 10;
+        loadingProgress.style.width = progress + '%';
+        if (progress >= 100) {
+          clearInterval(interval);
+          setTimeout(() => {
+            loadingOverlay.classList.remove('active');
+            loadingOverlay.setAttribute('aria-hidden', 'true');
+            loadingProgress.style.width = '0%';
+            showPage(target);
+            isLoading = false;
+          }, 350);
+        }
+      }, 120);
+    }
+
+    homeBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); startLoading(homeContent, 'Loading Overview'); closeMenu(); });
+    projectsBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); startLoading(projectsContent, 'Loading Features'); closeMenu(); });
+    linksBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); closeMenu(); showPage(contactPage); });
+    homeClose.addEventListener('click', () => hidePage(homeContent));
+    projectsClose.addEventListener('click', () => { hidePage(projectsContent); closeProjectModal(); });
+    contactClose.addEventListener('click', () => hidePage(contactPage));
+
+    /* ---------- Feature modal ---------- */
+    const projectModal = document.getElementById('projectModal');
+    const projectModalClose = document.getElementById('projectModalClose');
+    const projectCards = Array.from(document.querySelectorAll('.project-card'));
+    const projectModalKicker = document.getElementById('projectModalKicker');
+    const projectModalTitle = document.getElementById('projectModalTitle');
+    const projectModalDesc = document.getElementById('projectModalDesc');
+    const projectModalMedia = document.getElementById('projectModalMedia');
+    const projectModalImage = document.getElementById('projectModalImage');
+    const projectModalStatus = document.getElementById('projectModalStatus');
+    const projectModalScope = document.getElementById('projectModalScope');
+    const projectModalFocus = document.getElementById('projectModalFocus');
+    const projectModalStack = document.getElementById('projectModalStack');
+    const projectModalTags = document.getElementById('projectModalTags');
+    const projectModalActions = document.getElementById('projectModalActions');
+
+    function parseProjectButtons(raw) {
+      if (!raw) return [];
+      try {
+        const data = JSON.parse(raw);
+        if (!Array.isArray(data)) return [];
+        return data.filter(item => item && (item.label || item.url)).map(item => ({ label: String(item.label || 'Open Link'), url: String(item.url || '#') }));
+      } catch (_) { return []; }
+    }
+
+    function openProjectModal(card) {
+      projectModalKicker.textContent = 'Feature Details';
+      projectModalTitle.textContent = card.dataset.title || 'Feature';
+      projectModalDesc.textContent = card.dataset.description || '';
+      const image = (card.dataset.image || '').trim();
+      if (image) {
+        projectModalImage.onerror = () => { projectModalImage.removeAttribute('src'); projectModalMedia.classList.remove('visible'); };
+        projectModalImage.src = image;
+        projectModalImage.alt = (card.dataset.title || 'Feature') + ' image';
+        projectModalMedia.classList.add('visible');
+      } else {
+        projectModalImage.onerror = null;
+        projectModalImage.removeAttribute('src');
+        projectModalImage.alt = '';
+        projectModalMedia.classList.remove('visible');
+      }
+      projectModalStatus.textContent = card.dataset.status || '-';
+      projectModalScope.textContent = card.dataset.scope || '-';
+      projectModalFocus.textContent = card.dataset.focus || '-';
+      projectModalStack.textContent = card.dataset.stack || '-';
+
+      projectModalTags.innerHTML = '';
+      (card.dataset.tags || '').split(',').map(s => s.trim()).filter(Boolean).forEach(tag => {
+        const el = document.createElement('span');
+        el.className = 'project-tag';
+        el.textContent = tag;
+        projectModalTags.appendChild(el);
+      });
+
+      projectModalActions.innerHTML = '';
+      parseProjectButtons(card.dataset.buttons).forEach(btn => {
+        const a = document.createElement('a');
+        a.className = 'project-modal-action';
+        a.href = btn.url || '#';
+        a.textContent = btn.label || 'Open Link';
+        a.target = btn.url && /^https?:/i.test(btn.url) ? '_blank' : '_self';
+        if (a.target === '_blank') a.rel = 'noopener noreferrer';
+        a.addEventListener('click', (e) => e.stopPropagation());
+        projectModalActions.appendChild(a);
+      });
+
+      projectModal.classList.add('visible');
+      projectModal.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeProjectModal() {
+      projectModal.classList.remove('visible');
+      projectModal.setAttribute('aria-hidden', 'true');
+    }
+
+    projectCards.forEach(card => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('[data-project-link]') || e.target.closest('a[href]')) return;
+        openProjectModal(card);
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProjectModal(card); }
+      });
+    });
+
+    projectModalClose.addEventListener('click', closeProjectModal);
+    projectModal.addEventListener('click', (e) => { if (e.target === projectModal) closeProjectModal(); });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (projectModal.classList.contains('visible')) { closeProjectModal(); return; }
+        if (contactPage.classList.contains('visible')) { hidePage(contactPage); return; }
+        if (projectsContent.classList.contains('visible')) { hidePage(projectsContent); return; }
+        if (homeContent.classList.contains('visible')) { hidePage(homeContent); return; }
+        if (logoGroup.classList.contains('active')) { closeMenu(); return; }
+      }
+    });
+    /* ---------- Opening animation + title typing ---------- */
+    function typeTitle() {
+      const title = document.querySelector('.glow-title');
+      if (!title) return;
+      const text = (title.textContent || 'TrustRoute').trim();
+      title.textContent = '';
+      const caret = document.createElement('span');
+      caret.className = 'typing-caret';
+      caret.setAttribute('aria-hidden', 'true');
+      title.appendChild(caret);
+      if (reduceMotion) { title.textContent = text; return; }
+      let i = 0;
+      function step() {
+        if (i >= text.length) { setTimeout(() => caret.remove(), 700); return; }
+        const ch = text[i++];
+        const node = document.createTextNode(ch);
+        title.insertBefore(node, caret);
+        setTimeout(step, ch === ' ' ? 55 : 85);
+      }
+      setTimeout(step, 250);
+    }
+
+    /* ---------- Carousels ---------- */
+    function initCarousels() {
+      document.querySelectorAll('[data-carousel]').forEach((carousel) => {
+        const track = carousel.querySelector('.carousel-track');
+        const viewport = carousel.querySelector('[data-carousel-viewport]');
+        const prev = carousel.querySelector('[data-carousel-prev]');
+        const next = carousel.querySelector('[data-carousel-next]');
+        const dotsWrap = carousel.querySelector('[data-carousel-dots]');
+        const slides = Array.from(carousel.querySelectorAll('.carousel-slide'));
+        if (!track || !viewport || !prev || !next || !dotsWrap || slides.length === 0) return;
+
+        let index = 0;
+
+        function slidesPerView() {
+          return window.innerWidth <= 980 ? 1 : 2;
+        }
+
+        function maxIndex() {
+          return Math.max(0, slides.length - slidesPerView());
+        }
+
+        function clampIndex() {
+          index = Math.min(Math.max(0, index), maxIndex());
+        }
+
+        function buildDots() {
+          dotsWrap.innerHTML = '';
+          const count = maxIndex() + 1;
+          for (let i = 0; i < count; i++) {
+            const dot = document.createElement('button');
+            dot.type = 'button';
+            dot.className = 'carousel-dot' + (i === index ? ' active' : '');
+            dot.setAttribute('aria-label', 'Go to slide group ' + (i + 1));
+            dot.addEventListener('click', () => { index = i; update(); });
+            dotsWrap.appendChild(dot);
+          }
+        }
+
+        function update() {
+          clampIndex();
+          const gap = parseFloat(getComputedStyle(track).gap) || 0;
+          const slideWidth = slides[0].getBoundingClientRect().width;
+          const offset = index * (slideWidth + gap);
+          track.style.transform = `translateX(-${offset}px)`;
+          prev.disabled = index <= 0;
+          next.disabled = index >= maxIndex();
+          const dots = Array.from(dotsWrap.children);
+          dots.forEach((dot, i) => dot.classList.toggle('active', i === index));
+          if (dots.length !== maxIndex() + 1) buildDots();
+        }
+
+        prev.addEventListener('click', () => { index -= 1; update(); });
+        next.addEventListener('click', () => { index += 1; update(); });
+
+        // Touch / pointer swipe
+        let startX = 0;
+        let deltaX = 0;
+        let dragging = false;
+        let didSwipe = false;
+        viewport.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('a, input, textarea, select, .carousel-btn, .carousel-dot')) return;
+          dragging = true; didSwipe = false; startX = e.clientX; deltaX = 0;
+        });
+        viewport.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          deltaX = e.clientX - startX;
+          if (Math.abs(deltaX) > 8) didSwipe = true;
+        });
+        viewport.addEventListener('pointerup', () => {
+          if (!dragging) return;
+          dragging = false;
+          if (Math.abs(deltaX) > 45) { index += deltaX < 0 ? 1 : -1; update(); }
+          deltaX = 0;
+        });
+        viewport.addEventListener('pointercancel', () => { dragging = false; deltaX = 0; didSwipe = false; });
+        viewport.addEventListener('click', (e) => {
+          if (didSwipe) { e.preventDefault(); e.stopPropagation(); didSwipe = false; }
+        }, true);
+
+        window.addEventListener('resize', () => { buildDots(); update(); });
+        buildDots();
+        update();
+      });
+    }
+
+    window.addEventListener('load', () => {
+      document.body.classList.add('site-loaded');
+      typeTitle();
+      initCarousels();
+    });
+  </script>
+</body>
+</html>
+
